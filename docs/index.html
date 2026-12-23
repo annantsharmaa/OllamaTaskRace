@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>OllamaTaskRace · Report viewer</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:3vw;background:#f6f7fb;color:#192138;font:16px/1.5 system-ui}
+header,nav,summary,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #d5d9e3;padding:16px 0;font-weight:700}
+a{color:#4434ba}
+h1{font-size:clamp(32px,5vw,56px);letter-spacing:-.05em;line-height:1.12;margin:40px 0 14px}
+p{max-width:70ch;color:#49516a}
+button,.pick{padding:10px 15px;border-radius:8px;background:white;border:1px solid #cfd3e1;font:600 14px system-ui;cursor:pointer;color:inherit}
+.pick{background:#4638bc;color:white;position:relative}
+.pick:focus-within{outline:3px solid #ce8f19}
+.pick input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+nav{margin:28px 0 16px}
+#status{display:block;color:#5546a8;margin:16px 0;font-weight:600}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:18px}
+section{min-width:0;background:white;border:1px solid #dfe2ed;border-radius:16px;padding:22px;overflow-wrap:anywhere}
+h2{font-size:20px;margin:0}
+progress{width:100%;height:13px;accent-color:#5141ce;margin-top:12px}
+details{border-top:1px solid #e6e8f1;padding:13px 0}
+summary{cursor:pointer;font:600 15px monospace}
+summary:before{content:'+'}
+details[open] summary:before{content:'−'}
+summary span{flex:1}
+b{color:#067358}
+.miss{color:#a03919}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f6fb;padding:12px;border-radius:8px}
+small{color:#5d647b}
+@media(max-width:600px){body{padding:16px}section{padding:16px}}
+</style>
+<header>OllamaTaskRace <a href="https://github.com/uhfra/OllamaTaskRace">Source &amp; CLI ↗</a></header>
+<h1>Which tasks did each model pass?</h1>
+<p>Expand a task to inspect its answer. Open a JSON report from <code>python3 race.py MODEL --out results.json</code> to compare your own runs. Files stay in this tab.</p>
+<nav><div><label class="pick">Open report<input type="file" id="file" accept=".json,application/json"></label> <button id="reset">Load demo</button></div>
+<label><input type="checkbox" id="filter"> Misses and errors only</label></nav>
+<output id="status" role="status"></output><main></main>
+<p><small>Times include model loading. Generation speed excludes prompt processing. Medians use completed requests only. A pass means the configured check matched, not that an answer is factually correct.</small></p>
+<script id="logic">
+function groupRows(data) {
+  if(typeof data?.demo!=='boolean'||!Array.isArray(data.results)||!data.results.length||data.results.length>2000)
+    throw Error('Expected an OllamaTaskRace report with 1–2,000 rows.');
+  const groups=new Map();
+  for(const row of data.results){
+    if(!row||typeof row.model!=='string'||typeof row.task!=='string'||typeof row.passed!=='boolean'||
+       !row.model.trim()||!row.task.trim()||
+       [row.error,row.answer].some(x=>x!=null&&typeof x!=='string')||
+       [row.seconds,row.tokens_per_second].some(x=>x!=null&&(!Number.isFinite(x)||x<0)))
+      throw Error('Invalid result row. Check the report format.');
+    if(!groups.has(row.model))groups.set(row.model,[]);
+    groups.get(row.model).push(row);
+  }
+  return groups;
+}
+function median(rows,key){
+  const values=rows.filter(r=>r.error==null&&Number.isFinite(r[key])).map(r=>r[key]).sort((a,b)=>a-b);
+  if(!values.length)return '—';
+  const i=Math.floor(values.length/2);
+  return (values.length%2?values[i]:(values[i-1]+values[i])/2).toFixed(2);
+}
+</script>
+<script>
+const example={
+  "demo": true,
+  "results": [
+    {
+      "model": "demo-a",
+      "task": "total",
+      "passed": true,
+      "seconds": null,
+      "tokens_per_second": null,
+      "answer": "14"
+    },
+    {
+      "model": "demo-a",
+      "task": "extract-it",
+      "passed": true,
+      "seconds": null,
+      "tokens_per_second": null,
+      "answer": "{\"count\":3,\"city\":\"Torino\"}"
+    },
+    {
+      "model": "demo-a",
+      "task": "summary",
+      "passed": false,
+      "seconds": null,
+      "tokens_per_second": null,
+      "answer": "Team review in Lisbon."
+    },
+    {
+      "model": "demo-b",
+      "task": "total",
+      "passed": false,
+      "seconds": null,
+      "tokens_per_second": null,
+      "answer": "14 euros"
+    },
+    {
+      "model": "demo-b",
+      "task": "extract-it",
+      "passed": false,
+      "seconds": null,
+      "tokens_per_second": null,
+      "answer": "{\"city\":\"Torino\",\"count\":\"3\"}"
+    },
+    {
+      "model": "demo-b",
+      "task": "summary",
+      "passed": true,
+      "seconds": null,
+      "tokens_per_second": null,
+      "answer": "Lisbon review on 12 May."
+    }
+  ]
+};
+const $=id=>document.getElementById(id);
+const main=document.querySelector('main');
+let data=example, version=0;
+function add(parent,tag,text){
+  const el=document.createElement(tag);
+  if(text!==undefined)el.textContent=text;
+  parent.append(el);
+  return el;
+}
+function show(report){
+  const groups=groupRows(report);
+  data=report;
+  main.replaceChildren();
+  $('status').textContent=(data.demo?'Demo · Synthetic answers':'Local report')+' · '+data.results.length+' results';
+  for(const [model,rows] of groups){
+    const card=add(main,'section'), line=add(card,'div');
+    line.className='line';
+    add(line,'h2',model);
+    const passed=rows.filter(r=>r.passed&&r.error==null).length;
+    add(line,'strong',passed+' / '+rows.length+' passed');
+    const bar=add(card,'progress');
+    bar.max=rows.length;bar.value=passed;bar.setAttribute('aria-label',model+' tasks passed');
+    add(card,'p',data.demo?'Synthetic run · No timings':median(rows,'seconds')+' s median · '+median(rows,'tokens_per_second')+' tok/s');
+    if($('filter').checked&&passed===rows.length)add(card,'small','No missed tasks.');
+    for(const row of rows){
+      const ok=row.passed&&row.error==null;
+      if(ok&&$('filter').checked)continue;
+      const item=add(card,'details'), title=add(item,'summary');
+      add(title,'span',row.task);
+      add(title,'b',row.error!=null?'Error':ok?'Passed':'Missed').className=ok?'':'miss';
+      add(item,'pre',row.error??row.answer??'Answer omitted. Run the CLI with --answers and --out to include it.');
+      if(!data.demo&&row.error==null)add(item,'small',(row.seconds??'—')+' s · '+(row.tokens_per_second??'—')+' tok/s');
+    }
+  }
+}
+$('filter').onchange=()=>show(data);
+$('reset').onclick=()=>{version++;$('filter').checked=false;show(example)};
+$('file').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  e.target.value='';
+  const mine=++version;
+  try{
+    if(file.size>5000000)throw Error('Choose a file up to 5 MB.');
+    const incoming=JSON.parse(await file.text());
+    if(mine===version)show(incoming);
+  }catch(err){
+    if(mine===version)$('status').textContent=(err instanceof SyntaxError?'Invalid JSON.':err.message)+' Previous results are still shown.';
+  }
+};
+show(example);
+</script>
+</html>

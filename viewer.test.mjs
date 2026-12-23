@@ -1,0 +1,13 @@
+import {readFileSync} from 'node:fs';
+import {runInNewContext,Script} from 'node:vm';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+const html=readFileSync('docs/index.html','utf8');
+const [logic,ui]=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+const {groupRows,median}=runInNewContext(logic+';({groupRows,median})');
+new Script(ui);
+const demo=JSON.parse(ui.split('const example=')[1].split(';\nconst $')[0]);
+test('demo groups',()=>assert.equal(groupRows(demo).size,2));
+test('invalid input',()=>assert.throws(()=>groupRows({demo:false,results:[null]})));
+test('median ignores errors',()=>assert.equal(median([{s:3},{s:1},{s:9,error:'x'}],'s'),'2.00'));
+test('missing timing',()=>assert.equal(median(demo.results,'seconds'),'—'));
