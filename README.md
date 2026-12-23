@@ -2,6 +2,8 @@
 
 Which model can actually follow your instructions on your computer? Run the same tasks sequentially, inspect failures and compare generation speed. **Python 3.10+ · no pip install · no judge model.**
 
+[Open the interactive demo](https://uhfra.github.io/OllamaTaskRace/) · [Browse beginner issues](https://github.com/uhfra/OllamaTaskRace/contribute)
+
 ## Try it without Ollama
 
 Download or clone this repository. In its directory run:
@@ -43,6 +45,14 @@ Save this as my-tasks.json and pass `--tasks my-tasks.json` alongside model name
 
 Use a unique id and exactly one check. Exact trims surrounding answer whitespace. Contains checks all substrings ignoring case. JSON ignores object key order but preserves types, array order and differences such as 2 vs 2.0. Extra prose or Markdown fences fail JSON checks.
 
+## Inspect a report
+
+Open the [viewer](https://uhfra.github.io/OllamaTaskRace/) or open `docs/index.html` offline. Select the JSON file produced by `--out` and filter for misses and errors. The file stays in your browser. To inspect individual responses, generate a fresh report with `--answers`. Keep that file private.
+
+```sh
+python3 race.py --demo --answers --out example.json
+```
+
 ## Reading results
 
 - PASS measures these checks only. Substring hits can be misleading. Review actual answers before choosing a model.
@@ -52,6 +62,6 @@ Use a unique id and exactly one check. Exact trims surrounding answer whitespace
 
 ## Contribute
 
-Run `python3 -m unittest -v`. The tests use a mock HTTP server. No GPU is required. Try a short task in your language with an invented input and one right and wrong example. Keep the demo fixtures in sync if you edit tasks.json. Never submit private prompts or personal reports.
+Run `node --test viewer.test.mjs` with Node 22 for the viewer. For the Python runner, run `python3 -m unittest -v`. The tests use a mock HTTP server. No GPU is required. Try a short task in your language with an invented input and one right and wrong example. Keep the demo fixtures in sync if you edit tasks.json. Never submit private prompts or personal reports.
 
 Built with Codex assistance. [MIT license](LICENSE).
