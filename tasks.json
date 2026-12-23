@@ -1,0 +1,17 @@
+[
+  {
+    "id": "total",
+    "prompt": "Three notebooks cost 4 euros each. Shipping is 2 euros per order. Return only the total number of euros.",
+    "exact": "14"
+  },
+  {
+    "id": "extract-it",
+    "prompt": "Estrai città e quantità da 'Spedisci 3 pacchi a Torino'. Rispondi solo in JSON con chiavi city e count, con count numerico.",
+    "json": {"city": "Torino", "count": 3}
+  },
+  {
+    "id": "summary",
+    "prompt": "Summarize in one short sentence, keeping the date and city: On 12 May, the research team is meeting in Lisbon for its annual review.",
+    "contains": ["12 May", "Lisbon"]
+  }
+]
